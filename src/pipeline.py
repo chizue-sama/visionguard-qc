@@ -5,16 +5,21 @@ from src.schema import FramePacket
 from src.stages.s1_classical_cv import ClassicalStage
 from src.stages.s2_crop_classifier import CropClassifierStage
 from src.stages.s3_detector import NeuralDetectorStage
+from src.stages.s4_segmenter import SegmenterStage
 
 
 class VisionGuardPipeline:
+
     def __init__(
         self,
         detector_weights: str | None = None,
         conf_threshold: float = 0.25,
         iou_threshold: float = 0.50,
         classifier_weights: str = "models/defect_cls_timm.pt",
+        seg_weights: str = "sam2.1_t.pt",
+        seg_backend: str = "sam2",
         use_detector: bool = True,
+        use_segmenter: bool = True,
     ) -> None:
         self.s1_classical = ClassicalStage()
 
@@ -26,6 +31,12 @@ class VisionGuardPipeline:
                 iou_threshold=iou_threshold,
             )
             if use_detector
+            else None
+        )
+
+        self.s4_segmenter = (
+            SegmenterStage(weights_path=seg_weights, backend=seg_backend)
+            if use_segmenter
             else None
         )
 
@@ -50,9 +61,24 @@ class VisionGuardPipeline:
         self._frame_id += 1
 
         packet, views = self.s1_classical.process(packet)
-        if self.s3_detector is not None:
-            packet = self.s3_detector.process(packet)
+        if self.s3_detector is not None and self.s4_segmenter is not None and self.s4_segmenter.backend == "sam3":
+            packet, masks = self.s4_segmenter.process(packet)
+            if masks is not None:
+                views["masks"] = masks
+        else:
+            if self.s3_detector is not None:
+                packet = self.s3_detector.process(packet)
+            if self.s4_segmenter is not None:
+                packet, masks = self.s4_segmenter.process(packet)
+                if masks is not None:
+                    views["masks"] = masks
+
         if self.s2_classifier is not None:
-            packet = self.s2_classifier.process(packet)
+            defect_only = [d for d in packet.detections if "defect" in d.label.lower()]
+            if defect_only:
+                all_dets = packet.detections
+                packet.detections = defect_only
+                packet = self.s2_classifier.process(packet)
+                packet.detections = all_dets
 
         return packet, views
