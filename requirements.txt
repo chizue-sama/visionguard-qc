@@ -1,0 +1,8 @@
+streamlit
+onnxruntime
+opencv-python-headless
+numpy
+pandas
+supervision
+trackers
+pyyaml

@@ -3,15 +3,19 @@ from pathlib import Path
 import numpy as np
 from src.schema import FramePacket
 from src.stages.s1_classical_cv import ClassicalStage
-from src.stages.s2_crop_classifier import CropClassifierStage
-from src.stages.s3_detector import NeuralDetectorStage
-from src.stages.s4_segmenter import SegmenterStage
 from src.stages.s5_tracker import TrackerStage
 from src.stages.s6_onnx_runtime import OnnxCropClassifierStage, OnnxDetectorStage
 
+try:
+    from src.stages.s2_crop_classifier import CropClassifierStage
+    from src.stages.s3_detector import NeuralDetectorStage
+    from src.stages.s4_segmenter import SegmenterStage
+    HAS_TORCH_STACK = True
+except ImportError:
+    HAS_TORCH_STACK = False
+
 
 class VisionGuardPipeline:
-
     def __init__(
         self,
         detector_weights: str | None = None,
@@ -38,19 +42,22 @@ class VisionGuardPipeline:
             self.s3_detector = OnnxDetectorStage(
                 onnx_path=onnx_detector_path,
                 conf_threshold=conf_threshold,
+                iou_threshold=iou_threshold,
                 device=onnx_device,
             )
-        else:
+        elif HAS_TORCH_STACK:
             resolved_weights = self._resolve_detector_weights(detector_weights)
             self.s3_detector = NeuralDetectorStage(
                 weights_path=resolved_weights,
                 conf_threshold=conf_threshold,
                 iou_threshold=iou_threshold,
             )
+        else:
+            raise RuntimeError("PyTorch/Ultralytics not installed and ONNX detector weights were not found.")
 
         self.s4_segmenter = (
             SegmenterStage(weights_path=seg_weights, backend=seg_backend)
-            if use_segmenter
+            if (use_segmenter and HAS_TORCH_STACK)
             else None
         )
 
@@ -59,7 +66,7 @@ class VisionGuardPipeline:
                 onnx_path=onnx_classifier_path,
                 device=onnx_device,
             )
-        elif Path(classifier_weights).exists():
+        elif HAS_TORCH_STACK and Path(classifier_weights).exists():
             self.s2_classifier = CropClassifierStage(classifier_weights)
         else:
             self.s2_classifier = None

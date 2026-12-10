@@ -5,17 +5,17 @@ from pathlib import Path
 import cv2
 import numpy as np
 import onnxruntime as ort
-import torch
-from ultralytics import YOLO
 from src.schema import DetectionItem, FramePacket
 
 
 def export_yolo_to_onnx(
     pt_weights: str | Path,
     onnx_out: str | Path = "models/detector_yolo26s.onnx",
-    imgsz: int = 640,
+    imgsz: int | tuple[int, int] = (480, 640),
     half: bool = False,
 ) -> Path:
+    from ultralytics import YOLO
+
     pt_path = Path(pt_weights)
     out_path = Path(onnx_out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,6 +46,7 @@ def export_timm_to_onnx(
 
     import onnx
     import timm
+    import torch
 
     out_path = Path(onnx_out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -110,7 +111,6 @@ def _letterbox(
 
 
 class OnnxDetectorStage:
-
     def __init__(
         self,
         onnx_path: str = "models/detector_yolo26s.onnx",
@@ -237,7 +237,6 @@ class OnnxDetectorStage:
 
 
 class OnnxCropClassifierStage:
-
     def __init__(self, onnx_path: str = "models/defect_cls_timm.onnx", device: str = "cpu") -> None:
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
