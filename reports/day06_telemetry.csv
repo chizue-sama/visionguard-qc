@@ -1,0 +1,2 @@
+timestamp_s,frame_id,track_id,direction,label,defect_subtype,severity,confidence,dwell_seconds,speed_px_s
+3.4,102,17,IN,mounted_part,none,ok,0.5961,0.37,28.1

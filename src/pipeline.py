@@ -6,6 +6,7 @@ from src.stages.s1_classical_cv import ClassicalStage
 from src.stages.s2_crop_classifier import CropClassifierStage
 from src.stages.s3_detector import NeuralDetectorStage
 from src.stages.s4_segmenter import SegmenterStage
+from src.stages.s5_tracker import TrackerStage
 
 
 class VisionGuardPipeline:
@@ -20,6 +21,8 @@ class VisionGuardPipeline:
         seg_backend: str = "sam2",
         use_detector: bool = True,
         use_segmenter: bool = True,
+        use_tracker: bool = True,
+        stream_fps: float = 30.0,
     ) -> None:
         self.s1_classical = ClassicalStage()
 
@@ -43,6 +46,8 @@ class VisionGuardPipeline:
         self.s2_classifier = (
             CropClassifierStage(classifier_weights) if Path(classifier_weights).exists() else None
         )
+
+        self.s5_tracker = TrackerStage(fps=stream_fps) if use_tracker else None
         self._frame_id = 0
 
     @staticmethod
@@ -80,5 +85,9 @@ class VisionGuardPipeline:
                 packet.detections = defect_only
                 packet = self.s2_classifier.process(packet)
                 packet.detections = all_dets
+
+        if self.s5_tracker is not None:
+            packet, tracked_sv = self.s5_tracker.process(packet)
+            views["tracked"] = self.s5_tracker.annotate(raw_frame, packet, tracked_sv)
 
         return packet, views
