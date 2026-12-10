@@ -5,12 +5,13 @@ import numpy as np
 
 @dataclass
 class DetectionItem:
-    bbox: list[float]          
-    label: str                            
+    bbox: list[float]                          
+    label: str                              
     confidence: float
-    track_id: int | None = None            
-    mask_area_ratio: float | None = None  
-    defect_subtype: str | None = None     
+    track_id: int | None = None                 
+    mask_area_ratio: float | None = None    
+    defect_subtype: str | None = None         
+    obb_points: list[list[float]] | None = None       
 
 
 @dataclass
