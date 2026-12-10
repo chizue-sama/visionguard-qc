@@ -1,0 +1,24 @@
+# VisionGuard QC — Checkpoint 9 Failure Mode Audit (`v1.0`)
+
+- **Inference Runtime Evaluated:** `ONNX Runtime (.onnx)` (`conf=0.25`)
+- **Visual Contact Sheet:** `reports/day09_top10_failures.png`
+
+## Top 10 Worst Predictions & Root-Cause Taxonomy
+
+| ID | Source Sample | Failure Category | Expected vs. Observed | Root Cause | Concrete Fix |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ERR-01** | `stress_06_background_distractors` | Background False Positives (Fixture Holes / Seams) | Exp: 0 part(s), 0 defect(s)<br>Obs: 0 part(s), 12 defect(s), 0 duplicate pair(s) | Circular fixture bolt holes mimic small circular surface_defect blemishes. | Include negative background-only frames (10–15% of dataset) and mask static fixture ROIs in Stage 1. |
+| **ERR-02** | `stress_01_touching_parts` | Occlusion / Touching Instances (False Negative) | Exp: 3 part(s), 0 defect(s)<br>Obs: 0 part(s), 0 defect(s), 0 duplicate pair(s) | Adjacent parts share a boundary with zero background gap; center-point assignment suppresses the lower part. | Add dense/touching-part crops to training set and switch to YOLO26-OBB for tighter separated boundaries. |
+| **ERR-03** | `stress_03_motion_blur` | Motion Blur (Confidence Drop / Missed Scratch) | Exp: 1 part(s), 1 defect(s)<br>Obs: 1 part(s), 0 defect(s), 0 duplicate pair(s) | 21px horizontal smear attenuates thin high-frequency scratch edges below detector activation threshold. | Reduce camera exposure time on line and include A.MotionBlur(blur_limit=15) in YOLO26/timm training augmentations. |
+| **ERR-04** | `stress_02_specular_glare` | Lighting / Specular Glare (False Negative / FP) | Exp: 0 part(s), 1 defect(s)<br>Obs: 0 part(s), 0 defect(s), 0 duplicate pair(s) | Specular hotspot saturates pixel intensity to ~255, flattening local gradient contrast around the defect. | Apply CLAHE luminance equalization in Stage 1 (s1_classical_cv.py) and add harsh-glare Albumentations during training. |
+| **ERR-05** | `stress_04_micro_scratch` | Small / Low-Contrast Object Miss (Resolution Limit) | Exp: 1 part(s), 1 defect(s)<br>Obs: 1 part(s), 0 defect(s), 0 duplicate pair(s) | 1px hairline scratch downscales to sub-pixel width after 640x640 letterbox resizing. | Run tiled slicing (SAHI) or high-res rectangular input (960x540) for micro-defect inspection zones. |
+| **ERR-06** | `stress_05_low_light_shadow` | Underexposure / Shadow Shift (Localization Jitter) | Exp: 1 part(s), 1 defect(s)<br>Obs: 1 part(s), 0 defect(s), 0 duplicate pair(s) | Low dynamic range compresses foreground-to-background intensity separation to <12 gray levels. | Normalize HSV V-channel histogram in Stage 1 and augment training brightness down to 0.3x. |
+| **ERR-07** | `stress_07_diagonal_part_overlap` | Rotated Geometry / Box Overlap (OBB Motivation) | Exp: 1 part(s), 1 defect(s)<br>Obs: 1 part(s), 0 defect(s), 0 duplicate pair(s) | 45-degree rotated part inflates axis-aligned bbox area by ~2x, overlapping adjacent defect ROI. | Deploy YOLO26-OBB oriented bounding boxes so rotated parts tightly wrap object geometry. |
+| **ERR-08** | `stress_08_noise_jpeg_blocking` | Sensor Noise & Compression Artifacts (Class Confusion) | Exp: 1 part(s), 1 defect(s)<br>Obs: 1 part(s), 0 defect(s), 0 duplicate pair(s) | Heavy JPEG 8x8 block ringing triggers false edge responses and lowers classifier confidence. | Use lossless PNG/raw frames from industrial camera and add A.ImageCompression to training pipeline. |
+| **ERR-09** | `test/board_test_0000.jpg` | Duplicate Overlapping Prediction (False Positive) | Exp: Clean single box per part/defect (conf >= 0.45)<br>Obs: 6 detections, 1 duplicate pairs, 1 low-conf | Ambiguous edge contrast or duplicate query activation near confidence threshold. | Add class-aware IoU suppression (0.50) and hard-negative mining on test split. |
+| **ERR-10** | `test/board_test_0002.jpg` | Borderline Low-Confidence Prediction (<0.40) | Exp: Clean single box per part/defect (conf >= 0.45)<br>Obs: 5 detections, 0 duplicate pairs, 1 low-conf | Ambiguous edge contrast or duplicate query activation near confidence threshold. | Add class-aware IoU suppression (0.50) and hard-negative mining on test split. |
+
+## Key Engineering Takeaways
+1. **Duplicate Boxes on Single Components:** Even with YOLO26's NMS-free head, low confidence thresholds (`0.25`) allow secondary object queries to fire on large rectangular components. Applying a lightweight post-decode IoU filter (`iou=0.50`) or raising `conf_threshold` to `0.45` eliminates duplicate counts.
+2. **Touching & Rotated Parts:** Axis-aligned bounding boxes overlap heavily when parts touch at angles; upgrading the custom dataset labels to **YOLO26-OBB** separates adjacent components cleanly.
+3. **Illumination & Glare Sensitivity:** Specular highlights wash out shallow scratches; adding CLAHE contrast normalization in Stage 1 (`s1_classical_cv.py`) stabilizes downstream neural confidence.
