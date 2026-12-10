@@ -41,8 +41,8 @@ class ClassicalStage:
 
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        denoised = cv2.bilateralFilter(gray, d=7, sigmaColor=50, sigmaSpace=50)
-        packet.calibrated_frame = cv2.bilateralFilter(frame, d=7, sigmaColor=50, sigmaSpace=50)
+        packet.calibrated_frame = cv2.bilateralFilter(frame, d=5, sigmaColor=50, sigmaSpace=50)
+        denoised = cv2.cvtColor(packet.calibrated_frame, cv2.COLOR_BGR2GRAY)
 
         sat_mask = cv2.inRange(hsv, (0, self.sat_min, 0), (179, 255, 255))
         adapt_mask = cv2.adaptiveThreshold(

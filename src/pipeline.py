@@ -7,6 +7,7 @@ from src.stages.s2_crop_classifier import CropClassifierStage
 from src.stages.s3_detector import NeuralDetectorStage
 from src.stages.s4_segmenter import SegmenterStage
 from src.stages.s5_tracker import TrackerStage
+from src.stages.s6_onnx_runtime import OnnxCropClassifierStage, OnnxDetectorStage
 
 
 class VisionGuardPipeline:
@@ -22,20 +23,30 @@ class VisionGuardPipeline:
         use_detector: bool = True,
         use_segmenter: bool = True,
         use_tracker: bool = True,
+        use_onnx: bool = False,
+        onnx_detector_path: str = "models/detector_yolo26s.onnx",
+        onnx_classifier_path: str = "models/defect_cls_timm.onnx",
+        onnx_device: str = "cpu",
         stream_fps: float = 30.0,
     ) -> None:
         self.s1_classical = ClassicalStage()
+        self.use_onnx = use_onnx
 
-        resolved_weights = self._resolve_detector_weights(detector_weights)
-        self.s3_detector = (
-            NeuralDetectorStage(
+        if not use_detector:
+            self.s3_detector = None
+        elif use_onnx and Path(onnx_detector_path).exists():
+            self.s3_detector = OnnxDetectorStage(
+                onnx_path=onnx_detector_path,
+                conf_threshold=conf_threshold,
+                device=onnx_device,
+            )
+        else:
+            resolved_weights = self._resolve_detector_weights(detector_weights)
+            self.s3_detector = NeuralDetectorStage(
                 weights_path=resolved_weights,
                 conf_threshold=conf_threshold,
                 iou_threshold=iou_threshold,
             )
-            if use_detector
-            else None
-        )
 
         self.s4_segmenter = (
             SegmenterStage(weights_path=seg_weights, backend=seg_backend)
@@ -43,9 +54,15 @@ class VisionGuardPipeline:
             else None
         )
 
-        self.s2_classifier = (
-            CropClassifierStage(classifier_weights) if Path(classifier_weights).exists() else None
-        )
+        if use_onnx and Path(onnx_classifier_path).exists():
+            self.s2_classifier = OnnxCropClassifierStage(
+                onnx_path=onnx_classifier_path,
+                device=onnx_device,
+            )
+        elif Path(classifier_weights).exists():
+            self.s2_classifier = CropClassifierStage(classifier_weights)
+        else:
+            self.s2_classifier = None
 
         self.s5_tracker = TrackerStage(fps=stream_fps) if use_tracker else None
         self._frame_id = 0
